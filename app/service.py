@@ -21,6 +21,10 @@ log = logging.getLogger(__name__)
 ACTION_PREFIX = "COFFEE_"
 NOT_COFFEE = "X"
 
+# The name is said once the grinder stops, or after this long if it never seems to (the power
+# sensor dropped out mid-grind, say), so nobody waits for it forever.
+ANNOUNCE_MAX_WAIT_S = 120.0
+
 
 class CoffeeService:
     def __init__(
@@ -41,6 +45,9 @@ class CoffeeService:
         self.detector = GrindDetector(cfg.power_threshold_w, cfg.window, cfg.tz, timedelta(minutes=cfg.merge_minutes))
         self.round_brew_id: int | None = None
         self._tasks: set[asyncio.Task] = set()
+        # Set while the grinder is quiet, so the announcement can wait for it to stop.
+        self.grinder_quiet = asyncio.Event()
+        self.announce_max_wait_s = ANNOUNCE_MAX_WAIT_S
 
     def now(self) -> datetime:
         return datetime.now(self.cfg.tz)
@@ -49,10 +56,16 @@ class CoffeeService:
 
     async def on_power_state(self, state: str | None, initial: bool) -> None:
         watts = parse_watts(state)
+        grind = None
         if initial:
             self.detector.prime(watts)
-            return
-        grind = self.detector.update(watts, self.now())
+        else:
+            grind = self.detector.update(watts, self.now())
+        if watts is not None:  # unavailable keeps the last known state, like the detector does
+            if self.detector.running:
+                self.grinder_quiet.clear()
+            else:
+                self.grinder_quiet.set()
         if grind:
             # Looking at the camera takes a few seconds; don't hold up the Home Assistant feed meanwhile.
             self._spawn(self.on_grind(grind))
@@ -97,11 +110,19 @@ class CoffeeService:
         if match.person:
             self.log.set_person(brew.id, match.person, db.FACE, match.score)
             if self.announcer:
-                self._spawn(self.announcer.say(match.person))
+                self._spawn(self.announce(match.person))
             if not grind.new_round:
                 await self.clear_question(brew.id)  # we asked after the first grind
         elif grind.new_round:
             await self.ask(brew.id, match)
+
+    async def announce(self, person: str) -> None:
+        """Say the name once the grinder has stopped; over the grinder nobody can hear it."""
+        try:
+            await asyncio.wait_for(self.grinder_quiet.wait(), self.announce_max_wait_s)
+        except asyncio.TimeoutError:
+            log.info("Grinder still seems to be on; announcing %s anyway", person)
+        await self.announcer.say(person)
 
     async def look(self, brew_id: int) -> Match:
         if not self.faces or not self.ha:

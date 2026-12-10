@@ -132,13 +132,15 @@ Asking through withHuman replaces the Home Assistant notifications; leave `notif
 - **Only the camera ticks.** There's no adding or reassigning by hand. When the camera can't tell
   (or can't be reached), the coffee waits in the website's Recent coffees list with
   "Ece / Chris / Not coffee" buttons, and once answered it's settled.
-- With announcing on, the camera says the name out loud after it ticks (see below).
+- With announcing on, the camera says the name out loud once it ticks and the grinder has
+  stopped, so the grinder doesn't drown it out (see below).
 
 ## Optional: say who got the tick (Tapo cameras)
 
 The NixOS module can play the name through a Tapo camera's speaker. It runs a private
 [go2rtc](https://github.com/AlexxIT/go2rtc) for the camera's two-way audio, and Home Assistant's
-text-to-speech makes the words:
+text-to-speech makes the words. It waits until the grinder's power drops back below
+`power_threshold_w` before speaking. If the grinder still looks on after two minutes, it speaks anyway.
 
 ```nix
 services.coffee-log = {

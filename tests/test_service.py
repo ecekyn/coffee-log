@@ -262,9 +262,17 @@ async def start_announcing(fake_ha, match, go2rtc_status=200):
     return ha, service, go2rtc, stop_all
 
 
-async def test_camera_tick_is_announced(fake_ha):
+async def test_camera_tick_is_announced_once_the_grinder_stops(fake_ha):
     ha, service, go2rtc, stop = await start_announcing(fake_ha, Match("Ece", 0.6, {"Ece": 0.6}, 1))
     await ha.power(185)
+    await until(lambda: service.log.totals() == {"Ece": 1})
+    await asyncio.sleep(0.2)
+    assert go2rtc.played == [] and ha.spoken == []  # still grinding: nobody would hear it
+    await ha.power(120)  # still grinding
+    await ha.power("unavailable")  # a dropped reading doesn't count as stopped
+    await asyncio.sleep(0.2)
+    assert go2rtc.played == []
+    await ha.power(0.4)
     await until(lambda: go2rtc.played)
     assert ha.spoken == [("tts.google_translate_en_com", "Edge-ay")]  # said the way it's pronounced
     play = go2rtc.played[0]
@@ -277,8 +285,17 @@ async def test_camera_tick_is_announced(fake_ha):
 async def test_names_without_a_spelling_are_said_as_written(fake_ha):
     ha, service, go2rtc, stop = await start_announcing(fake_ha, Match("Chris", 0.6, {"Chris": 0.6}, 1))
     await ha.power(185)
+    await ha.power(0.4)  # a short grind: stopped before the camera had decided, so said right after the tick
     await until(lambda: go2rtc.played)
     assert ha.spoken == [("tts.google_translate_en_com", "Chris")]
+    await stop()
+
+
+async def test_announced_anyway_if_the_grinder_never_seems_to_stop(fake_ha):
+    ha, service, go2rtc, stop = await start_announcing(fake_ha, Match("Ece", 0.6, {"Ece": 0.6}, 1))
+    service.announce_max_wait_s = 0.2
+    await ha.power(185)
+    await until(lambda: go2rtc.played)
     await stop()
 
 
@@ -294,6 +311,7 @@ async def test_no_announcement_when_the_camera_cannot_tell(fake_ha):
 async def test_a_quiet_camera_still_gets_the_tick(fake_ha, caplog):
     ha, service, go2rtc, stop = await start_announcing(fake_ha, Match("Ece", 0.6, {"Ece": 0.6}, 1), go2rtc_status=500)
     await ha.power(185)
+    await ha.power(0.4)
     await until(lambda: "Couldn't announce Ece" in caplog.text)
     assert service.log.totals() == {"Ece": 1}
     await stop()
