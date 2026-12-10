@@ -87,3 +87,15 @@ def test_tokens_from_systemd_credentials(tmp_path, monkeypatch):
     monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(tmp_path))
     cfg = config.load(str(settings))
     assert cfg.ha_token == "secret-ha" and cfg.withhuman_token == ""
+
+
+def test_default_window_counts_grinds_until_noon():
+    from app.config import Config
+
+    cfg = Config()
+    d = GrindDetector(20, cfg.window, LONDON, timedelta(minutes=15))
+    assert d.update(180, at(10, 36)) is not None  # a late weekend coffee still counts
+    d.update(0, at(10, 37))
+    assert d.update(180, at(11, 59)) is not None
+    d.update(0, at(11, 59))
+    assert d.update(180, at(12, 0)) is None  # lunch isn't the morning coffee

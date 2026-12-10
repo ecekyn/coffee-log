@@ -187,7 +187,7 @@ Tests: `.venv/bin/pip install pytest pytest-asyncio && .venv/bin/pytest` (or `ni
 | `power_sensor` | `sensor.grinder_current_consumption` | The P110's power sensor |
 | `power_threshold_w` | 20 | Watts that mean "grinding" |
 | `camera_entity` | `camera.kitchen` | |
-| `window_start` / `window_end` | 06:30 / 08:00 | Grinds outside this window are ignored |
+| `window_start` / `window_end` | 06:30 / 12:00 | Grinds outside this window are ignored |
 | `timezone` | Europe/London | |
 | `merge_minutes` | 15 | Grinds this close together are one round |
 | `notify_services` | none | e.g. `notify.mobile_app_eces_iphone` |
