@@ -23,7 +23,7 @@ class Config:
 
     # Only grinds inside this window count as "the morning coffee".
     window_start: str = "06:30"
-    window_end: str = "08:00"
+    window_end: str = "12:00"
     timezone: str = "Europe/London"
 
     # Grinds this close together are one coffee round (two drinks, a re-grind, ...).
